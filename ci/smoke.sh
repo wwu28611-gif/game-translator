@@ -22,11 +22,11 @@ adb logcat -c
 adb shell am start -W -n $K/.MainActivity; sleep 6; shot 1-main
 tap "開始翻譯"; sleep 4; shot 2-consent
 tap "Start now" "Start recording" "Start" "Share screen" "Next"; sleep 4
-adb shell am start -a android.settings.SETTINGS; sleep 14; shot 3-settings
-sleep 1; shot 3b-settings
-adb shell input swipe 500 1600 500 700 400; sleep 7; shot 4-scrolled
-adb shell am start -a android.settings.DISPLAY_SETTINGS; sleep 8; shot 5-display
-adb shell input tap 500 900; sleep 6; shot 6-tapthrough
+adb root; sleep 4
+adb shell am start -n $K/.DemoActivity; sleep 11; shot 3-demo
+sleep 9; shot 4-next
+for i in 1 2 3 4 5 6 7 8; do shot f$i; done
+adb shell input tap 540 640; sleep 5; shot 5-pressed
 adb shell pidof $K && echo alive || echo DEAD
 adb shell dumpsys activity services $K | head -40 > out/service.txt
-adb logcat -d > out/full.log; grep -n "FATAL\|AndroidRuntime\|gametranslator" out/full.log | tail -150 > out/log.txt; rm out/full.log
+adb logcat -d > out/full.log; grep -n "GT  \|GT      :\|System.err\|FATAL\|AndroidRuntime\|gametranslator" out/full.log | tail -150 > out/log.txt; rm out/full.log

@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
         text("3. 開始", 18);
         go = button("", v -> start());
 
+        button("打開英文範例畫面試試看", v -> startActivity(new Intent(this, DemoActivity.class)));
+
         text("怎麼用", 18);
         text("・打開遊戲就會自動翻，中文直接蓋在原文上，照常玩就好\n・點懸浮球：暫停，再點一下繼續\n・長按懸浮球：可以只翻框起來的地方，或停住一張慢慢看\n・按住拖曳：移動位置", 16);
 

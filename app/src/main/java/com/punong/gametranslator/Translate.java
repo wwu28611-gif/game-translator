@@ -56,7 +56,7 @@ final class Translate {
         pool.execute(() -> {
             List<String> got = null;
             String err = null;
-            try { got = online(ask, lang); } catch (Exception e) { err = "線上翻譯連不上"; }
+            try { got = online(ask, lang); } catch (Exception e) { android.util.Log.w("GT", "online failed", e); err = "線上翻譯連不上"; }
             final List<String> g = got;
             final String er = err;
             main.post(() -> {
