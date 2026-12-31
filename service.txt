@@ -1,0 +1,21 @@
+ACTIVITY MANAGER SERVICES (dumpsys activity services)
+  User 0 active services:
+  * ServiceRecord{d84ac7b u0 com.punong.gametranslator/.TranslateService}
+    intent={cmp=com.punong.gametranslator/.TranslateService}
+    packageName=com.punong.gametranslator
+    processName=com.punong.gametranslator
+    baseDir=/data/app/~~CWS0bwDM30PO1ORnXOTCoA==/com.punong.gametranslator-jZcId6_uz4NGG4g1x0tBnw==/base.apk
+    dataDir=/data/user/0/com.punong.gametranslator
+    app=ProcessRecord{eebfaf2 3323:com.punong.gametranslator/u0a192}
+    mAllowWhileInUsePermissionInFgsReason=PROC_STATE_TOP
+    allowUiJobScheduling=true
+    recentCallingPackage=com.punong.gametranslator
+    recentCallingUid=10192
+    allowStartForeground=PROC_STATE_TOP
+    startForegroundCount=1
+    infoAllowStartForeground=[callingPackage: com.punong.gametranslator; callingUid: 10192; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=com.punong.gametranslator/.TranslateService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:34; callerTargetSdkVersion:34; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+    isForeground=true foregroundId=1 types=00000020 foregroundNoti=Notification(channel=run shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x62 color=0x00000000 actions=1 vis=PRIVATE)
+    createTime=-39s996ms startingBgTimeout=--
+    lastActivity=-39s996ms restartTime=-39s996ms createdFromFg=true
+    startRequested=true delayedStop=false stopIfKilled=true callStart=true lastStartId=1
+ startCommandResult=2
