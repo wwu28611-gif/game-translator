@@ -99,7 +99,7 @@ public class TranslateService extends Service {
         }, h);
         try {
             grabber = new Grabber(this, mp);
-            live = new ResultView(this);
+            live = new ResultView(this, true);
             wm.addView(live, liveLp());
             showBall();
             running = true;
@@ -147,7 +147,7 @@ public class TranslateService extends Service {
     private WindowManager.LayoutParams liveLp() {
         Point s = grabber.size();
         WindowManager.LayoutParams p = lp(s.x, s.y, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
-        p.alpha = .78f;      // 安卓 12 以上，超過 0.8 會擋住遊戲的觸控
+        p.alpha = ResultView.ALPHA;      // 安卓 12 以上，超過 0.8 會擋住遊戲的觸控
         return p;
     }
 
@@ -268,7 +268,7 @@ public class TranslateService extends Service {
                     if (note != null) toast(note);
                     Point now = grabber.size();
                     if (now.x != bmp.getWidth() || now.y != bmp.getHeight()) { end("畫面轉向了，請再按一次"); return; }
-                    ResultView v = new ResultView(this);
+                    ResultView v = new ResultView(this, false);
                     v.set(bmp, boxes);
                     v.setOnClickListener(x -> closeResult());
                     wm.addView(result = v, full());
@@ -369,6 +369,7 @@ public class TranslateService extends Service {
 
     private void liveShow(int id, Bitmap bmp) {
         String lang = lang();
+        long shotAt = System.currentTimeMillis();
         read(bmp, lang, boxes -> {
             if (id != autoId) return;
             if (boxes == null) { last = null; liveNext(id, 1500); return; }
@@ -377,6 +378,8 @@ public class TranslateService extends Service {
             translate(boxes, lang, note -> {
                 if (id != autoId) return;
                 if (note != null && !noted) { noted = true; toast(note); }
+                // 翻太久畫面多半換了，丟掉重抓；翻過的有記住，下一次很快
+                if (System.currentTimeMillis() - shotAt > 2000) { live.clear(); last = null; liveNext(id, 50); return; }
                 List<Core.Box> show = new ArrayList<>();
                 for (Core.Box b : boxes) {
                     if (b.zh.isEmpty() || Core.norm(b.zh).equals(Core.norm(b.text))) plain.add(b.text);

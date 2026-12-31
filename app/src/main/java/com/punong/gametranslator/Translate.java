@@ -142,14 +142,22 @@ final class Translate {
         String pre = why == null ? "" : why + "；";
         prepare(lang, (ok, err) -> {
             if (ok == null) { done.run(null, pre + err); return; }
+            for (int k = miss.size() - 1; k >= 0; k--) {
+                String hit = cache.get("off|" + lang + "|" + ask.get(k));
+                if (hit != null) { out[miss.get(k)] = hit; miss.remove(k); ask.remove(k); }
+            }
+            String tip = why == null ? null : "目前用離線翻譯";
+            if (ask.isEmpty()) { done.run(Arrays.asList(out), tip); return; }
             int[] left = {ask.size()};
             boolean[] failed = {false};
             Translator t = client(lang);
             for (int k = 0; k < ask.size(); k++) {
                 final int i = miss.get(k);
+                final String key = "off|" + lang + "|" + ask.get(k);
                 t.translate(ask.get(k)).addOnSuccessListener(s -> {
                     out[i] = trad(s);
-                    if (--left[0] == 0 && !failed[0]) done.run(Arrays.asList(out), why == null ? null : "目前用離線翻譯");
+                    cache.put(key, out[i]);
+                    if (--left[0] == 0 && !failed[0]) done.run(Arrays.asList(out), tip);
                 }).addOnFailureListener(e -> {
                     if (!failed[0]) { failed[0] = true; done.run(null, pre + "離線翻譯也失敗：" + e.getMessage()); }
                 });

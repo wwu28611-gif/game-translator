@@ -17,7 +17,7 @@ import java.util.List;
 
 /** 把中文蓋在原文的位置，底色取自原本的畫面。 */
 final class ResultView extends View {
-    private static final class Item { float l, t, r, b, tx, ty; int bg; int[] ref; boolean stale; StaticLayout sl; }
+    private static final class Item { float l, t, r, b, tx, ty; int bg; Bitmap patch; int[] ref; boolean stale; StaticLayout sl; }
 
     private final List<Item> items = new ArrayList<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -25,8 +25,12 @@ final class ResultView extends View {
     private final int[] at = new int[2];
     private boolean hidden;
 
-    ResultView(Context c) {
+    static final float ALPHA = .78f;
+    private final boolean seeThrough;
+
+    ResultView(Context c, boolean seeThrough) {
         super(c);
+        this.seeThrough = seeThrough;
         dp = getResources().getDisplayMetrics().density;
     }
 
@@ -86,10 +90,11 @@ final class ResultView extends View {
             it.l = Math.max(0, b.l - pad); it.t = Math.max(0, b.t - pad * .7f);
             it.r = Math.min(W, b.r + pad); it.b = Math.min(H, b.b + pad * .7f);
             it.bg = background(shot, b);
+            if (seeThrough) it.bg = Color.rgb(reach(Color.red(it.bg)), reach(Color.green(it.bg)), reach(Color.blue(it.bg)));
             TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             tp.setTypeface(Typeface.DEFAULT_BOLD);
             tp.setColor(luma(it.bg) > 140 ? 0xFF111111 : 0xFFFFFFFF);
-            float min = 10 * dp, size = Math.max(min, Math.min(b.lineH * .82f, 40 * dp));
+            float min = 10 * dp, size = Math.max(min, Math.min(b.lineH * .88f, 40 * dp));
             float w = b.r - b.l, h = b.b - b.t;
             // 太窄的格子先放寬到至少放得下幾個字
             float need = Math.min(W, Math.min(b.zh.length(), 5) * min * 1.05f);
@@ -102,7 +107,7 @@ final class ResultView extends View {
             while (true) {
                 tp.setTextSize(size);
                 it.sl = StaticLayout.Builder.obtain(b.zh, 0, b.zh.length(), tp, Math.max(1, (int) Math.ceil(w)))
-                        .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build();
+                        .setAlignment(b.lines == 1 && b.text.length() <= 24 ? Layout.Alignment.ALIGN_CENTER : Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build();
                 if (it.sl.getHeight() <= h * 1.12f || size <= min) break;
                 size = Math.max(min, size * .92f);
             }
@@ -111,9 +116,31 @@ final class ResultView extends View {
             if (it.b > H) { it.t = Math.max(0, it.t - (it.b - H)); it.b = H; }
             it.tx = it.l + (it.r - it.l - w) / 2;
             it.ty = it.t + (it.b - it.t - th) / 2;
+            if (seeThrough) it.patch = cancel(shot, it);
             items.add(it);
         }
         invalidate();
+    }
+
+    /** 半透明時做得到完全抵銷的底色範圍。 */
+    private static int reach(int v) { return Math.max(58, Math.min(197, v)); }
+
+    /** 蓋層只有 78% 不透明，先把底下原文的顏色反向扣掉，疊起來剛好變成乾淨的底色。 */
+    private static Bitmap cancel(Bitmap s, Item i) {
+        int x = clamp((int) i.l, s.getWidth()), y = clamp((int) i.t, s.getHeight());
+        int w = Math.max(1, Math.min(s.getWidth(), (int) Math.ceil(i.r)) - x), h = Math.max(1, Math.min(s.getHeight(), (int) Math.ceil(i.b)) - y);
+        int[] px = new int[w * h];
+        s.getPixels(px, 0, w, x, y, w, h);
+        int[][] fix = new int[3][256];
+        for (int c = 0; c < 3; c++) {
+            int want = (i.bg >> (16 - 8 * c)) & 255;
+            for (int u = 0; u < 256; u++) fix[c][u] = Math.max(0, Math.min(255, Math.round((want - (1 - ALPHA) * u) / ALPHA)));
+        }
+        for (int k = 0; k < px.length; k++) {
+            int p = px[k];
+            px[k] = 0xFF000000 | fix[0][(p >> 16) & 255] << 16 | fix[1][(p >> 8) & 255] << 8 | fix[2][p & 255];
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
     }
 
     private static int luma(int c) { return (Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c)) / 10; }
@@ -139,6 +166,7 @@ final class ResultView extends View {
         getLocationOnScreen(at);                    // 避開瀏海造成的位移
         c.translate(-at[0], -at[1]);
         for (Item i : items) {
+            if (i.patch != null) { c.drawBitmap(i.patch, (int) i.l, (int) i.t, null); continue; }
             fill.setColor(i.bg);
             c.drawRoundRect(i.l, i.t, i.r, i.b, 4 * dp, 4 * dp, fill);
         }
