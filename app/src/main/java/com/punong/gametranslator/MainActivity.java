@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
         go = button("", v -> start());
 
         text("怎麼用", 18);
-        text("・點「譯」：翻譯整個畫面，再點一下畫面就關掉\n・長按「譯」：選「框字幕區，自動翻」，框住對話框，之後會自己一直翻\n・按住拖曳：移動位置", 16);
+        text("・打開遊戲就會自動翻，中文直接蓋在原文上，照常玩就好\n・點懸浮球：暫停，再點一下繼續\n・長按懸浮球：可以只翻框起來的地方，或停住一張慢慢看\n・按住拖曳：移動位置", 16);
 
         text("翻譯方式", 18);
         CheckBox c = new CheckBox(this);
@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
         if (req != 7) return;
         if (code != RESULT_OK || data == null) { toast("要允許擷取畫面才能翻譯"); return; }
         startForegroundService(new Intent(this, TranslateService.class).putExtra("code", code).putExtra("data", data));
-        toast("好了，打開遊戲後點「譯」");
+        toast("好了，打開遊戲就會自動翻");
         moveTaskToBack(true);
     }
 

@@ -66,6 +66,14 @@ public class TranslateService extends Service {
     private String seen = "", shown = "";
     private int changes, empties, autoId;
 
+    // 整個畫面自動翻
+    private ResultView live;
+    private boolean auto, noted;
+    private int[] last;
+    private int moving;
+    private long refreshed;
+    private final List<String> plain = new ArrayList<>();   // 翻了也一樣的字（人名、HP），別一直重翻
+
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public void onCreate() {
@@ -91,8 +99,11 @@ public class TranslateService extends Service {
         }, h);
         try {
             grabber = new Grabber(this, mp);
+            live = new ResultView(this);
+            wm.addView(live, liveLp());
             showBall();
             running = true;
+            h.postDelayed(() -> { if (!dead) startAuto(); }, 1200);
         } catch (RuntimeException e) { toast("啟動失敗：" + e.getMessage()); stopSelf(); }
         return START_NOT_STICKY;
     }
@@ -105,7 +116,7 @@ public class TranslateService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 2,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "run").setSmallIcon(R.drawable.ic_fg)
-                .setContentTitle("遊戲直翻執行中").setContentText("點「譯」翻譯畫面，長按看選單")
+                .setContentTitle("遊戲直翻執行中").setContentText("點懸浮球暫停或繼續，長按看選單")
                 .setContentIntent(open).setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "關閉", stop).build()).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
@@ -131,6 +142,13 @@ public class TranslateService extends Service {
     private WindowManager.LayoutParams full() {
         Point s = grabber.size();
         return lp(s.x, s.y, 0);
+    }
+
+    private WindowManager.LayoutParams liveLp() {
+        Point s = grabber.size();
+        WindowManager.LayoutParams p = lp(s.x, s.y, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        p.alpha = .78f;      // 安卓 12 以上，超過 0.8 會擋住遊戲的觸控
+        return p;
     }
 
     private void drop(View v) { if (v != null && v.isAttachedToWindow()) wm.removeViewImmediate(v); }
@@ -180,7 +198,7 @@ public class TranslateService extends Service {
                             Point z = grabber.size();
                             sp.edit().putFloat("bx", ballLp.x / (float) Math.max(1, z.x - s))
                                     .putFloat("by", ballLp.y / (float) Math.max(1, z.y - s)).apply();
-                        } else if (!held) shoot();
+                        } else if (!held) { if (auto || area != null) { stopAuto(); toast("已暫停，再點一下繼續翻"); } else startAuto(); }
                         return true;
                 }
                 return false;
@@ -190,8 +208,9 @@ public class TranslateService extends Service {
     }
 
     private void paintBall() {
-        ball.setText(busy ? "…" : "譯");
-        ball.setBackground(round(area != null ? 0xFFC4511C : 0xFF0B6E5F, 23));
+        boolean on = auto || area != null;
+        ball.setText(busy ? "…" : on ? "譯" : "停");
+        ball.setBackground(round(on ? 0xFF0B6E5F : 0xFF5C6663, 23));
     }
 
     private void toggleMenu() {
@@ -199,9 +218,9 @@ public class TranslateService extends Service {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(round(0xF5202826, 12));
-        item(box, "翻譯整個畫面", this::shoot);
-        if (area == null) item(box, "框字幕區，自動翻", this::pick);
-        else { item(box, "停止自動翻", this::stopAuto); item(box, "重新框字幕區", this::pick); }
+        if (!auto) item(box, "整個畫面自動翻", this::startAuto);
+        item(box, area == null ? "只翻框起來的地方" : "重新框一次", this::pick);
+        item(box, "翻這一張，停住慢慢看", this::shoot);
         item(box, "換語言／設定", () -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
         item(box, "關閉翻譯", this::stopSelf);
         box.measure(0, 0);
@@ -232,6 +251,7 @@ public class TranslateService extends Service {
         busy = true;
         drop(menu); menu = null;
         ball.setVisibility(View.INVISIBLE);
+        live.clear();
         if (panel != null) panel.setVisibility(View.INVISIBLE);
         h.postDelayed(() -> grabber.grab(null, (bmp, black) -> {
             if (dead) return;
@@ -248,7 +268,8 @@ public class TranslateService extends Service {
                     if (note != null) toast(note);
                     Point now = grabber.size();
                     if (now.x != bmp.getWidth() || now.y != bmp.getHeight()) { end("畫面轉向了，請再按一次"); return; }
-                    ResultView v = new ResultView(this, bmp, boxes);
+                    ResultView v = new ResultView(this);
+                    v.set(bmp, boxes);
                     v.setOnClickListener(x -> closeResult());
                     wm.addView(result = v, full());
                     end(null);
@@ -282,8 +303,97 @@ public class TranslateService extends Service {
         wm.addView(picker = v, full());
     }
 
+    private void startAuto() {
+        stopAuto();
+        auto = true;
+        last = null; moving = 0; refreshed = 0; noted = false;
+        paintBall();
+        int id = autoId;
+        h.post(() -> liveTick(id));
+    }
+
+    private void liveNext(int id, long ms) { if (id == autoId && !dead) h.postDelayed(() -> liveTick(id), ms); }
+
+    /** 平常只看有沒有變；有新的字或原文換了，才把中文藏一瞬間、重抓一張來翻。 */
+    private void liveTick(int id) {
+        if (dead || id != autoId) return;
+        if (busy || result != null || picker != null || menu != null) { liveNext(id, 500); return; }
+        grabber.grab(null, (bmp, black) -> {
+            if (dead || id != autoId) return;
+            if (bmp == null || black) { liveNext(id, 900); return; }
+            int[] now = ResultView.print(bmp);
+            float diff = Core.changed(last, now, 14);
+            boolean first = last == null;
+            last = now;
+            if (live.remember(bmp)) diff = 1;
+            else if (!first && diff < .004f) { moving = 0; liveNext(id, 450); return; }   // 畫面沒動，省電
+            if (!first && diff < 1 && diff > .5f && ++moving < 3) {                       // 正在大幅轉場，等它停
+                if (!live.isEmpty() && live.markStale(bmp)) live.dropStale();
+                liveNext(id, 250); return;
+            }
+            moving = 0;
+            if (live.isEmpty()) { liveShow(id, bmp); return; }
+            boolean stale = live.markStale(bmp);
+            long wait = refreshed + 1200 - System.currentTimeMillis();
+            if (stale) { if (wait > 0) { live.dropStale(); last = null; liveNext(id, wait); } else liveRefresh(id); return; }
+            read(bmp, lang(), boxes -> {
+                if (id != autoId) return;
+                boolean fresh = false;
+                if (boxes != null) for (Core.Box b : boxes) if (!live.covers(b) && !isPlain(b.text)) { fresh = true; break; }
+                if (!fresh) liveNext(id, 500);
+                else if (wait > 0) { last = null; liveNext(id, wait); }
+                else liveRefresh(id);
+            });
+        });
+    }
+
+    private boolean isPlain(String s) {
+        for (String p : plain) if (Core.same(p, s)) return true;
+        return false;
+    }
+
+    private void liveRefresh(int id) {
+        live.hide(true);
+        h.postDelayed(() -> {
+            if (dead || id != autoId) return;
+            grabber.grab(null, (bmp, black) -> {
+                if (dead || id != autoId) return;
+                live.dropStale();
+                live.hide(false);
+                if (bmp == null || black) { last = null; liveNext(id, 700); return; }
+                liveShow(id, bmp);
+            });
+        }, 90);
+    }
+
+    private void liveShow(int id, Bitmap bmp) {
+        String lang = lang();
+        read(bmp, lang, boxes -> {
+            if (id != autoId) return;
+            if (boxes == null) { last = null; liveNext(id, 1500); return; }
+            plain.clear();
+            if (boxes.isEmpty()) { live.clear(); liveNext(id, 500); return; }
+            translate(boxes, lang, note -> {
+                if (id != autoId) return;
+                if (note != null && !noted) { noted = true; toast(note); }
+                List<Core.Box> show = new ArrayList<>();
+                for (Core.Box b : boxes) {
+                    if (b.zh.isEmpty() || Core.norm(b.zh).equals(Core.norm(b.text))) plain.add(b.text);
+                    else show.add(b);
+                }
+                Point z = grabber.size();
+                if (z.x != bmp.getWidth() || z.y != bmp.getHeight()) { live.clear(); last = null; liveNext(id, 300); return; }
+                live.set(bmp, show);
+                refreshed = System.currentTimeMillis();
+                liveNext(id, 260);
+            });
+        });
+    }
+
     private void stopAuto() {
         autoId++;
+        auto = false;
+        if (live != null) live.clear();
         area = null;
         drop(panel); panel = null;
         if (ball != null) paintBall();
@@ -377,6 +487,7 @@ public class TranslateService extends Service {
                 List<Core.Box> lines = new ArrayList<>();
                 for (Text.Line l : b.getLines()) {
                     Rect r = l.getBoundingBox();
+                    if (l.getConfidence() > 0 && l.getConfidence() < .4f) continue;   // 把花紋誤認成字
                     if (r != null && !l.getText().trim().isEmpty())
                         lines.add(new Core.Box(r.left, r.top, r.right, r.bottom, l.getText().trim()));
                 }
@@ -414,6 +525,9 @@ public class TranslateService extends Service {
         drop(menu); menu = null;
         drop(picker); picker = null;
         if (area != null) { stopAuto(); toast("畫面轉向了，字幕區要重新框"); }
+        live.clear();
+        last = null;
+        if (live.isAttachedToWindow()) wm.updateViewLayout(live, liveLp());
         Point z = grabber.size();
         ballLp.x = (int) (sp.getFloat("bx", 0f) * (z.x - ballLp.width));
         ballLp.y = (int) (sp.getFloat("by", .4f) * (z.y - ballLp.height));
@@ -424,7 +538,7 @@ public class TranslateService extends Service {
         dead = true;
         running = false;
         h.removeCallbacksAndMessages(null);
-        for (View v : new View[]{ball, panel, menu, result, picker}) drop(v);
+        for (View v : new View[]{ball, live, panel, menu, result, picker}) drop(v);
         if (grabber != null) grabber.close();
         if (mp != null) mp.stop();
         if (ocr != null) ocr.close();

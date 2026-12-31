@@ -38,6 +38,7 @@ final class Translate {
     private Translator offline;
     private String offlineLang;
     private Transliterator toTrad;
+    private long skipOnline;
 
     /** 主執行緒呼叫，結果也回主執行緒。zh 為 null 代表失敗，note 是原因。 */
     void run(List<String> src, String lang, boolean onlyOffline, Done done) {
@@ -50,6 +51,8 @@ final class Translate {
         }
         if (miss.isEmpty()) { done.run(Arrays.asList(out), null); return; }
         if (onlyOffline) { offline(src, ask, miss, out, lang, null, done); return; }
+        // 線上剛失敗過，一分鐘內先不重試，免得每次都卡在等連線
+        if (!lang.equals("auto") && System.currentTimeMillis() < skipOnline) { offline(src, ask, miss, out, lang, "線上翻譯連不上", done); return; }
         pool.execute(() -> {
             List<String> got = null;
             String err = null;
@@ -57,7 +60,7 @@ final class Translate {
             final List<String> g = got;
             final String er = err;
             main.post(() -> {
-                if (g == null) { offline(src, ask, miss, out, lang, er, done); return; }
+                if (g == null) { skipOnline = System.currentTimeMillis() + 60000; offline(src, ask, miss, out, lang, er, done); return; }
                 for (int k = 0; k < miss.size(); k++) {
                     int i = miss.get(k);
                     out[i] = g.get(k);

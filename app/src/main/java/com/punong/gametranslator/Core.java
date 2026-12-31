@@ -97,6 +97,14 @@ final class Core {
         return prev[b.length()] <= a.length() * 0.08;
     }
 
+    /** 兩組取樣點之間，亮度差超過 limit 的比例。 */
+    static float changed(int[] a, int[] b, int limit) {
+        if (a == null || b == null || a.length != b.length) return 1;
+        int n = 0;
+        for (int i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > limit) n++;
+        return n / (float) a.length;
+    }
+
     /** 切批次，回傳每批的結束位置。 */
     static List<Integer> batches(List<String> s, int max) {
         List<Integer> ends = new ArrayList<>();

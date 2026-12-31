@@ -17,16 +17,68 @@ import java.util.List;
 
 /** 把中文蓋在原文的位置，底色取自原本的畫面。 */
 final class ResultView extends View {
-    private static final class Item { float l, t, r, b, tx, ty; int bg; StaticLayout sl; }
+    private static final class Item { float l, t, r, b, tx, ty; int bg; int[] ref; boolean stale; StaticLayout sl; }
 
     private final List<Item> items = new ArrayList<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float dp;
     private final int[] at = new int[2];
+    private boolean hidden;
 
-    ResultView(Context c, Bitmap shot, List<Core.Box> boxes) {
+    ResultView(Context c) {
         super(c);
         dp = getResources().getDisplayMetrics().density;
+    }
+
+    boolean isEmpty() { return items.isEmpty(); }
+    void clear() { items.clear(); hidden = false; invalidate(); }
+    void hide(boolean on) { hidden = on; invalidate(); }
+
+    boolean covers(Core.Box b) {
+        for (Item i : items) if (b.l < i.r && b.r > i.l && b.t < i.b && b.b > i.t) return true;
+        return false;
+    }
+
+    /** 記住「蓋著中文時」的樣子，之後拿來比對底下的原文有沒有換。 */
+    boolean remember(Bitmap s) {
+        boolean fresh = false;
+        for (Item i : items) if (i.ref == null) { i.ref = sample(s, i); fresh = true; }
+        return fresh;
+    }
+
+    /** 中文蓋層是半透明的，底下的字換了會透出一點差異，用這個判斷要不要重翻。 */
+    boolean markStale(Bitmap s) {
+        boolean any = false;
+        for (Item i : items) {
+            i.stale = i.ref != null && Core.changed(i.ref, sample(s, i), 18) > .15f;
+            any |= i.stale;
+        }
+        return any;
+    }
+
+    void dropStale() { items.removeIf(i -> i.stale); invalidate(); }
+
+    private static int[] sample(Bitmap s, Item i) {
+        int nx = 40, ny = 8;
+        int[] v = new int[nx * ny];
+        for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++)
+            v[y * nx + x] = luma(s.getPixel(clamp((int) (i.l + (i.r - i.l) * (x + .5f) / nx), s.getWidth()),
+                    clamp((int) (i.t + (i.b - i.t) * (y + .5f) / ny), s.getHeight())));
+        return v;
+    }
+
+    /** 整個畫面的粗略指紋。 */
+    static int[] print(Bitmap s) {
+        int nx = 64, ny = 36;
+        int[] v = new int[nx * ny];
+        for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++)
+            v[y * nx + x] = luma(s.getPixel(s.getWidth() * (2 * x + 1) / (2 * nx), s.getHeight() * (2 * y + 1) / (2 * ny)));
+        return v;
+    }
+
+    void set(Bitmap shot, List<Core.Box> boxes) {
+        items.clear();
+        hidden = false;
         int W = shot.getWidth(), H = shot.getHeight();
         for (Core.Box b : boxes) {
             float pad = Math.max(3 * dp, b.lineH * .18f);
@@ -61,6 +113,7 @@ final class ResultView extends View {
             it.ty = it.t + (it.b - it.t - th) / 2;
             items.add(it);
         }
+        invalidate();
     }
 
     private static int luma(int c) { return (Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c)) / 10; }
@@ -82,6 +135,7 @@ final class ResultView extends View {
     private static int clamp(int v, int max) { return Math.max(0, Math.min(max - 1, v)); }
 
     @Override protected void onDraw(Canvas c) {
+        if (hidden) return;
         getLocationOnScreen(at);                    // 避開瀏海造成的位移
         c.translate(-at[0], -at[1]);
         for (Item i : items) {
