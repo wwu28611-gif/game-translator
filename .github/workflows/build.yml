@@ -1,5 +1,6 @@
 name: Build APK
 on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: write }
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,3 +14,31 @@ jobs:
       - run: cp app/build/outputs/apk/debug/app-debug.apk GameTranslator.apk
       - uses: actions/upload-artifact@v4
         with: { name: GameTranslator-apk, path: GameTranslator.apk }
+      - name: Put APK on apk branch
+        run: |
+          mkdir /tmp/p && cp GameTranslator.apk /tmp/p/ && cd /tmp/p && git init -q -b apk && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK $GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: GameTranslator-apk }
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          script: bash ci/smoke.sh
+      - name: Put results on smoke branch
+        if: always()
+        run: |
+          mkdir -p out && cd out && git init -q -b smoke && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q --allow-empty -m "smoke $GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" smoke
