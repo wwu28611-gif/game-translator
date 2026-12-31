@@ -23,7 +23,7 @@ adb shell am start -W -n $K/.MainActivity; sleep 6; shot 1-main
 tap "開始翻譯"; sleep 4; shot 2-consent
 tap "Start now" "Start recording" "Start" "Share screen" "Next"; sleep 4
 adb root; sleep 4
-adb shell am start -n $K/.DemoActivity; sleep 11; shot 3-demo
+adb shell am start -n $K/.DemoActivity; sleep 13; shot 3-demo
 sleep 9; shot 4-next
 for i in 1 2 3 4 5 6 7 8; do shot f$i; done
 adb shell input tap 540 640; sleep 5; shot 5-pressed

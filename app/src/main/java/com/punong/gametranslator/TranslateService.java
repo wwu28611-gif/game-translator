@@ -68,7 +68,7 @@ public class TranslateService extends Service {
 
     // 整個畫面自動翻
     private ResultView live;
-    private boolean auto, noted;
+    private boolean auto, noted, tossed;
     private int[] last;
     private int moving;
     private long refreshed, looked;
@@ -378,8 +378,9 @@ public class TranslateService extends Service {
             translate(boxes, lang, note -> {
                 if (id != autoId) return;
                 if (note != null && !noted) { noted = true; toast(note); }
-                // 翻太久畫面多半換了，丟掉重抓；翻過的有記住，下一次很快
-                if (System.currentTimeMillis() - shotAt > 2000) { live.clear(); last = null; liveNext(id, 50); return; }
+                // 翻太久畫面多半換了，丟掉重抓（最多一次，慢的手機才不會永遠出不來）；翻過的有記住，下一次很快
+                if (!tossed && System.currentTimeMillis() - shotAt > 2000) { tossed = true; live.clear(); last = null; liveNext(id, 50); return; }
+                tossed = false;
                 List<Core.Box> show = new ArrayList<>();
                 for (Core.Box b : boxes) {
                     if (b.zh.isEmpty() || Core.norm(b.zh).equals(Core.norm(b.text))) plain.add(b.text);
