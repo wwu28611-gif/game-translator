@@ -71,7 +71,7 @@ public class TranslateService extends Service {
     private boolean auto, noted;
     private int[] last;
     private int moving;
-    private long refreshed;
+    private long refreshed, looked;
     private final List<String> plain = new ArrayList<>();   // 翻了也一樣的字（人名、HP），別一直重翻
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -326,12 +326,13 @@ public class TranslateService extends Service {
             boolean first = last == null;
             last = now;
             if (live.remember(bmp)) diff = 1;
-            else if (!first && diff < .004f) { moving = 0; liveNext(id, 450); return; }   // 畫面沒動，省電
+            else if (!first && diff < .0006f && System.currentTimeMillis() - looked < 2500) { moving = 0; liveNext(id, 450); return; }   // 畫面沒動，省電
             if (!first && diff < 1 && diff > .5f && ++moving < 3) {                       // 正在大幅轉場，等它停
                 if (!live.isEmpty() && live.markStale(bmp)) live.dropStale();
                 liveNext(id, 250); return;
             }
             moving = 0;
+            looked = System.currentTimeMillis();
             if (live.isEmpty()) { liveShow(id, bmp); return; }
             boolean stale = live.markStale(bmp);
             long wait = refreshed + 1200 - System.currentTimeMillis();
